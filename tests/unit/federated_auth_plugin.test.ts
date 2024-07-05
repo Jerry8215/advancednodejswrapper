@@ -37,7 +37,7 @@ const testTokenInfo = new TokenInfo(testToken, Date.now() + expirationFiveMinute
 const mockDialect = mock<DatabaseDialect>();
 const mockDialectInstance = instance(mockDialect);
 const mockPluginService = mock(PluginService);
-const mockCredentialProviderFactory = mock<CredentialsProviderFactory>();
+const mockCredentialsProviderFactory = mock<CredentialsProviderFactory>();
 const spyIamUtils = spy(IamAuthUtils);
 const mockCredentials = mock(Credentials);
 const mockConnectFunc = jest.fn().mockImplementation(() => {
@@ -52,10 +52,10 @@ describe("federatedAuthTest", () => {
     props = new Map<string, any>();
     WrapperProperties.PLUGINS.set(props, "federatedAuth");
     WrapperProperties.DB_USER.set(props, dbUser);
-    spyPlugin = spy(new FederatedAuthPlugin(instance(mockPluginService), instance(mockCredentialProviderFactory)));
+    spyPlugin = spy(new FederatedAuthPlugin(instance(mockPluginService), instance(mockCredentialsProviderFactory)));
     when(mockPluginService.getDialect()).thenReturn(mockDialectInstance);
     when(mockDialect.getDefaultPort()).thenReturn(defaultPort);
-    when(mockCredentialProviderFactory.getAwsCredentialsProvider(anything(), anything(), anything())).thenResolve(instance(mockCredentials));
+    when(mockCredentialsProviderFactory.getAwsCredentialsProvider(anything(), anything(), anything())).thenResolve(instance(mockCredentials));
   });
 
   afterEach(() => {
@@ -82,7 +82,7 @@ describe("federatedAuthTest", () => {
     const expiredToken = "expiredToken";
     const expiredTokenInfo = new TokenInfo(expiredToken, Date.now() - 300000);
 
-    FederatedAuthPlugin["tokenCache"].set(expiredToken, expiredTokenInfo);
+    FederatedAuthPlugin["tokenCache"].set(key, expiredTokenInfo);
 
     when(spyIamUtils.generateAuthenticationToken(anything(), anything(), anything(), anything(), anything())).thenResolve(testToken);
 

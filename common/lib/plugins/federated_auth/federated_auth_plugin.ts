@@ -24,6 +24,8 @@ import { logger } from "../../../logutils";
 import { AwsWrapperError } from "../../utils/errors";
 import { Messages } from "../../utils/messages";
 import { CredentialsProviderFactory } from "./credentials_provider_factory";
+import { ConnectionPluginFactory } from "../../plugin_factory";
+import { SamlUtils } from "../../utils/saml_utils";
 
 export class FederatedAuthPlugin extends AbstractConnectionPlugin {
   protected static readonly tokenCache = new Map<string, TokenInfo>();
@@ -51,7 +53,7 @@ export class FederatedAuthPlugin extends AbstractConnectionPlugin {
   }
 
   async connectInternal<T>(hostInfo: HostInfo, props: Map<string, any>, connectFunc: () => Promise<T>): Promise<T> {
-    this.checkIdpCredentialsWithFallback(props);
+    SamlUtils.checkIdpCredentialsWithFallback(props);
 
     const host = IamAuthUtils.getIamHost(props, hostInfo);
     const port = IamAuthUtils.getIamPort(props, hostInfo, this.pluginService.getDialect().getDefaultPort());
@@ -63,13 +65,13 @@ export class FederatedAuthPlugin extends AbstractConnectionPlugin {
     const isCachedToken: boolean = tokenInfo !== undefined && !tokenInfo.isExpired();
 
     if (isCachedToken && tokenInfo) {
-      logger.debug(Messages.get("FederatedAuthPlugin.useCachedIamToken", tokenInfo.token));
+      logger.debug(Messages.get("AuthenticationToken.useCachedToken", tokenInfo.token));
       WrapperProperties.PASSWORD.set(props, tokenInfo.token);
     } else {
       await this.updateAuthenticationToken(hostInfo, props, region, cacheKey);
     }
-    this.pluginService.updateConfigWithProperties(props);
     WrapperProperties.USER.set(props, WrapperProperties.DB_USER.get(props));
+    this.pluginService.updateConfigWithProperties(props);
 
     try {
       return await connectFunc();
@@ -80,19 +82,9 @@ export class FederatedAuthPlugin extends AbstractConnectionPlugin {
       try {
         await this.updateAuthenticationToken(hostInfo, props, region, cacheKey);
         return await connectFunc();
-      } catch (e) {
-        throw new AwsWrapperError("FederatedAuthPlugin.unhandledException", e);
+      } catch (e: any) {
+        throw new AwsWrapperError(Messages.get("SamlAuthPlugin.unhandledException", e.message));
       }
-    }
-  }
-
-  private checkIdpCredentialsWithFallback(props: Map<string, any>): void {
-    if (WrapperProperties.IDP_USERNAME.get(props) === null) {
-      WrapperProperties.IDP_USERNAME.set(props, WrapperProperties.USER.get(props));
-    }
-
-    if (WrapperProperties.IDP_PASSWORD.get(props) === null) {
-      WrapperProperties.IDP_PASSWORD.set(props, WrapperProperties.PASSWORD.get(props));
     }
   }
 
@@ -107,7 +99,7 @@ export class FederatedAuthPlugin extends AbstractConnectionPlugin {
       WrapperProperties.DB_USER.get(props),
       await this.credentialsProviderFactory.getAwsCredentialsProvider(hostInfo.host, region, props)
     );
-    logger.debug(Messages.get("FederatedAuthPlugin.generatedNewIamToken", token));
+    logger.debug(Messages.get("AuthenticationToken.generatedNewToken", token));
     WrapperProperties.PASSWORD.set(props, token);
     FederatedAuthPlugin.tokenCache.set(cacheKey, new TokenInfo(token, tokenExpiry));
   }
