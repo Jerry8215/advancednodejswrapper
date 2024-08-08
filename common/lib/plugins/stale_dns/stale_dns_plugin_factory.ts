@@ -27,7 +27,7 @@ export class StaleDnsPluginFactory implements ConnectionPluginFactory {
       const staleDnsPlugin = await import("./stale_dns_plugin");
       return new staleDnsPlugin.StaleDnsPlugin(pluginService, properties);
     } catch (error: any) {
-      logger.error(error);
+      logger.error(error.message);
       throw new AwsWrapperError(Messages.get("ConnectionPluginChainBuilder.errorImportingPlugin", "StaleDnsPlugin"));
     }
   }
