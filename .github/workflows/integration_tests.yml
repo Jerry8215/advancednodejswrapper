@@ -86,7 +86,7 @@ jobs:
 
       - name: Archive results
         if: always()
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: integration-report
           path: ./tests/integration/container/reports
