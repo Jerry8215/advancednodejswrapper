@@ -20,4 +20,12 @@ export interface ClientWrapper {
   readonly client: any;
   readonly hostInfo: HostInfo;
   readonly properties: Map<string, any>;
+
+  query(sql: any): Promise<any>;
+
+  end(): Promise<void>;
+
+  rollback(): Promise<void>;
+
+  abort(): Promise<void>;
 }
