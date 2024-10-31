@@ -17,7 +17,7 @@
 import { add, cycle, suite, save, complete, configure } from "benny";
 import { ConnectionPlugin, PluginManager } from "../common/lib";
 import { PluginServiceManagerContainer } from "../common/lib/plugin_service_manager_container";
-import { instance, mock } from "ts-mockito";
+import { instance, mock, when } from "ts-mockito";
 import { ConnectionProvider } from "../common/lib/connection_provider";
 import { HostInfoBuilder } from "../common/lib/host_info_builder";
 import { SimpleHostAvailabilityStrategy } from "../common/lib/host_availability/simple_host_availability_strategy";
@@ -27,10 +27,18 @@ import { HostChangeOptions } from "../common/lib/host_change_options";
 import { WrapperProperties } from "../common/lib/wrapper_property";
 import { DefaultPlugin } from "../common/lib/plugins/default_plugin";
 import { BenchmarkPluginFactory } from "./testplugin/benchmark_plugin_factory";
+import { NullTelemetryFactory } from "../common/lib/utils/telemetry/null_telemetry_factory";
+import { ConnectionProviderManager } from "../common/lib/connection_provider_manager";
+import { PgDatabaseDialect } from "../pg/lib/dialect/pg_database_dialect";
+import { NodePostgresDriverDialect } from "../pg/lib/dialect/node_postgres_driver_dialect";
 
 const mockConnectionProvider = mock<ConnectionProvider>();
 const mockHostListProviderService = mock<HostListProviderService>();
 const mockPluginService = mock(PluginService);
+const telemetryFactory = new NullTelemetryFactory();
+when(mockPluginService.getTelemetryFactory()).thenReturn(telemetryFactory);
+when(mockPluginService.getDialect()).thenReturn(new PgDatabaseDialect());
+when(mockPluginService.getDriverDialect()).thenReturn(new NodePostgresDriverDialect());
 
 const pluginServiceManagerContainer = new PluginServiceManagerContainer();
 pluginServiceManagerContainer.pluginService = instance(mockPluginService);
@@ -40,15 +48,25 @@ const propsWithPlugins = new Map<string, any>();
 
 WrapperProperties.PLUGINS.set(propsWithNoPlugins, "");
 
-const pluginManagerWithNoPlugins = new PluginManager(pluginServiceManagerContainer, propsWithNoPlugins, instance(mockConnectionProvider), null);
-const pluginManagerWithPlugins = new PluginManager(pluginServiceManagerContainer, propsWithPlugins, instance(mockConnectionProvider), null);
+const pluginManagerWithNoPlugins = new PluginManager(
+  pluginServiceManagerContainer,
+  propsWithNoPlugins,
+  new ConnectionProviderManager(instance(mockConnectionProvider), null),
+  telemetryFactory
+);
+const pluginManagerWithPlugins = new PluginManager(
+  pluginServiceManagerContainer,
+  propsWithPlugins,
+  new ConnectionProviderManager(instance(mockConnectionProvider), null),
+  telemetryFactory
+);
 
 async function createPlugins(pluginService: PluginService, connectionProvider: ConnectionProvider, props: Map<string, any>) {
   const plugins = new Array<ConnectionPlugin>();
   for (let i = 0; i < 10; i++) {
     plugins.push(await new BenchmarkPluginFactory().getInstance(pluginService, props));
   }
-  plugins.push(new DefaultPlugin(pluginService, connectionProvider, null));
+  plugins.push(new DefaultPlugin(pluginService, new ConnectionProviderManager(instance(mockConnectionProvider), null)));
   return plugins;
 }
 
@@ -62,12 +80,22 @@ suite(
   }),
 
   add("initPluginManagerWithPlugins", async () => {
-    const manager = new PluginManager(pluginServiceManagerContainer, propsWithPlugins, instance(mockConnectionProvider), null);
+    const manager = new PluginManager(
+      pluginServiceManagerContainer,
+      propsWithPlugins,
+      new ConnectionProviderManager(instance(mockConnectionProvider), null),
+      new NullTelemetryFactory()
+    );
     await manager.init(await createPlugins(instance(mockPluginService), instance(mockConnectionProvider), propsWithPlugins));
   }),
 
   add("initPluginManagerWithNoPlugins", async () => {
-    const manager = new PluginManager(pluginServiceManagerContainer, propsWithNoPlugins, instance(mockConnectionProvider), null);
+    const manager = new PluginManager(
+      pluginServiceManagerContainer,
+      propsWithNoPlugins,
+      new ConnectionProviderManager(instance(mockConnectionProvider), null),
+      new NullTelemetryFactory()
+    );
     await manager.init();
   }),
 
@@ -150,5 +178,6 @@ suite(
   cycle(),
   complete(),
   save({ file: "plugin_manager_benchmarks", format: "json", details: true }),
+  save({ file: "plugin_manager_benchmarks", format: "csv", details: true }),
   save({ file: "plugin_manager_benchmarks", format: "chart.html", details: true })
 );

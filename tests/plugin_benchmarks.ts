@@ -24,8 +24,10 @@ import { add, complete, configure, cycle, save, suite } from "benny";
 import { TestConnectionWrapper } from "./testplugin/test_connection_wrapper";
 import { HostInfoBuilder } from "../common/lib/host_info_builder";
 import { SimpleHostAvailabilityStrategy } from "../common/lib/host_availability/simple_host_availability_strategy";
-import { ClientWrapper } from "../common/lib/client_wrapper";
 import { AwsPGClient } from "../pg/lib";
+import { NullTelemetryFactory } from "../common/lib/utils/telemetry/null_telemetry_factory";
+import { ConnectionProviderManager } from "../common/lib/connection_provider_manager";
+import { PgClientWrapper } from "../common/lib/pg_client_wrapper";
 
 const mockConnectionProvider = mock<ConnectionProvider>();
 const mockPluginService = mock(PluginService);
@@ -33,14 +35,14 @@ const mockClient = mock(AwsPGClient);
 
 const hostInfo = new HostInfoBuilder({ hostAvailabilityStrategy: new SimpleHostAvailabilityStrategy() }).withHost("host").build();
 
-const mockClientWrapper: ClientWrapper = {
-  client: instance(mockClient),
-  hostInfo: hostInfo,
-  properties: new Map<string, any>()
-};
+const mockClientWrapper = new PgClientWrapper(instance(mockClient), hostInfo, new Map<string, any>());
+
+const telemetryFactory = new NullTelemetryFactory();
 
 when(mockClient.query(anything())).thenReturn();
 when(mockPluginService.getCurrentHostInfo()).thenReturn(hostInfo);
+when(mockPluginService.getTelemetryFactory()).thenReturn(telemetryFactory);
+when(mockPluginService.getCurrentClient()).thenReturn(mockClientWrapper.client);
 
 const connectionString = "my.domain.com";
 const pluginServiceManagerContainer = new PluginServiceManagerContainer();
@@ -57,9 +59,24 @@ WrapperProperties.HOST.set(propsExecute, connectionString);
 WrapperProperties.HOST.set(propsReadWrite, connectionString);
 WrapperProperties.HOST.set(props, connectionString);
 
-const pluginManagerExecute = new PluginManager(pluginServiceManagerContainer, propsExecute, instance(mockConnectionProvider), null);
-const pluginManagerReadWrite = new PluginManager(pluginServiceManagerContainer, propsReadWrite, instance(mockConnectionProvider), null);
-const pluginManager = new PluginManager(pluginServiceManagerContainer, props, instance(mockConnectionProvider), null);
+const pluginManagerExecute = new PluginManager(
+  pluginServiceManagerContainer,
+  propsExecute,
+  new ConnectionProviderManager(instance(mockConnectionProvider), null),
+  telemetryFactory
+);
+const pluginManagerReadWrite = new PluginManager(
+  pluginServiceManagerContainer,
+  propsReadWrite,
+  new ConnectionProviderManager(instance(mockConnectionProvider), null),
+  telemetryFactory
+);
+const pluginManager = new PluginManager(
+  pluginServiceManagerContainer,
+  props,
+  new ConnectionProviderManager(instance(mockConnectionProvider), null),
+  new NullTelemetryFactory()
+);
 
 suite(
   "Plugin benchmarks",
@@ -92,14 +109,15 @@ suite(
   }),
 
   add("executeStatementBaseline", async () => {
-    const wrapper = new TestConnectionWrapper(propsExecute, pluginManagerExecute, instance(mockPluginService));
-    await pluginManagerReadWrite.init();
+    const wrapper = new TestConnectionWrapper(props, pluginManager, instance(mockPluginService));
+    await pluginManager.init();
+    await wrapper.executeQuery(propsExecute, "select 1", mockClientWrapper);
     await wrapper.end();
   }),
 
   add("executeStatementWithExecuteTimePlugin", async () => {
     const wrapper = new TestConnectionWrapper(propsExecute, pluginManagerExecute, instance(mockPluginService));
-    await pluginManagerReadWrite.init();
+    await pluginManagerExecute.init();
     await wrapper.executeQuery(propsExecute, "select 1", mockClientWrapper);
     await wrapper.end();
   }),
@@ -107,5 +125,6 @@ suite(
   cycle(),
   complete(),
   save({ file: "plugin_benchmarks", format: "json", details: true }),
+  save({ file: "plugin_benchmarks", format: "csv", details: true }),
   save({ file: "plugin_benchmarks", format: "chart.html", details: true })
 );
