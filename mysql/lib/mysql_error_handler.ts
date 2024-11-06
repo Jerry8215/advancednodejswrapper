@@ -18,8 +18,14 @@ import { ErrorHandler } from "../../common/lib/error_handler";
 import { Messages } from "../../common/lib/utils/messages";
 
 export class MySQLErrorHandler implements ErrorHandler {
+  private static readonly SQLSTATE_ACCESS_ERROR = "28000";
+  
   isLoginError(e: Error): boolean {
-    return false;
+    if (Object.prototype.hasOwnProperty.call(e, "sqlState")) {
+      // @ts-ignore
+      return e["sqlState"] === MySQLErrorHandler.SQLSTATE_ACCESS_ERROR;
+    }
+    return e.message.includes("Access denied");
   }
 
   isNetworkError(e: Error): boolean {
