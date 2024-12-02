@@ -34,8 +34,3 @@ const testInfo = JSON.parse(infoJson);
 const request = testInfo.request;
 export const features = request.features;
 export const instanceCount = request.numOfInstances;
-
-const reportSetting: string = `${request.deployment}-${request.engine}_instance-${request.instanceCount}`;
-process.env["JEST_HTML_REPORTER_OUTPUT_PATH"] = `./tests/integration/container/reports/${reportSetting}.html`;
-process.env["JEST_HTML_REPORTER_INCLUDE_FAILURE_MSG"] = "true";
-process.env["JEST_HTML_REPORTER_INCLUDE_CONSOLE_LOG"] = "true";
