@@ -121,6 +121,7 @@ export class HostMonitoringConnectionPlugin extends AbstractConnectionPlugin imp
     } finally {
       if (monitorContext != null) {
         await this.monitorService.stopMonitoring(monitorContext);
+        logger.debug(Messages.get("HostMonitoringConnectionPlugin.monitoringDeactivated", methodName));
 
         if (monitorContext.isHostUnhealthy) {
           const monitoringHostInfo = await this.getMonitoringHostInfo();
@@ -148,7 +149,8 @@ export class HostMonitoringConnectionPlugin extends AbstractConnectionPlugin imp
     return result;
   }
 
-  private throwUnableToIdentifyConnection(host: HostInfo | null, provider: HostListProvider | null): never {
+  private throwUnableToIdentifyConnection(host: HostInfo | null): never {
+    const provider: HostListProvider | null = this.pluginService.getHostListProvider();
     throw new AwsWrapperError(
       Messages.get(
         "HostMonitoringConnectionPlugin.unableToIdentifyConnection",
@@ -159,32 +161,31 @@ export class HostMonitoringConnectionPlugin extends AbstractConnectionPlugin imp
   }
 
   async getMonitoringHostInfo(): Promise<HostInfo> {
-    if (this.monitoringHostInfo == null) {
-      this.monitoringHostInfo = this.pluginService.getCurrentHostInfo();
-      const provider: HostListProvider | null = this.pluginService.getHostListProvider();
-      if (this.monitoringHostInfo == null) {
-        this.throwUnableToIdentifyConnection(null, provider);
-      }
-      const rdsUrlType: RdsUrlType = this.rdsUtils.identifyRdsType(this.monitoringHostInfo.url);
-
-      try {
-        if (rdsUrlType.isRdsCluster) {
-          logger.debug("Monitoring host info is associated with a cluster endpoint, plugin needs to identify the cluster connection");
-          this.monitoringHostInfo = await this.pluginService.identifyConnection(this.pluginService.getCurrentClient().targetClient!);
-          if (this.monitoringHostInfo == null) {
-            const host: HostInfo | null = this.pluginService.getCurrentHostInfo();
-            this.throwUnableToIdentifyConnection(host, provider);
-          }
-          await this.pluginService.fillAliases(this.pluginService.getCurrentClient().targetClient!, this.monitoringHostInfo);
-        }
-      } catch (error: any) {
-        if (!(error instanceof AwsWrapperError)) {
-          logger.debug(Messages.get("HostMonitoringConnectionPlugin.errorIdentifyingConnection", error.message));
-        }
-        throw error;
-      }
+    if (this.monitoringHostInfo) {
+      return this.monitoringHostInfo;
     }
+    this.monitoringHostInfo = this.pluginService.getCurrentHostInfo();
+    if (this.monitoringHostInfo == null) {
+      this.throwUnableToIdentifyConnection(null);
+    }
+    const rdsUrlType: RdsUrlType = this.rdsUtils.identifyRdsType(this.monitoringHostInfo.url);
 
+    try {
+      if (rdsUrlType.isRdsCluster) {
+        logger.debug(Messages.get("HostMonitoringConnectionPlugin.identifyClusterConnection"));
+        this.monitoringHostInfo = await this.pluginService.identifyConnection(this.pluginService.getCurrentClient().targetClient!);
+        if (this.monitoringHostInfo == null) {
+          const host: HostInfo | null = this.pluginService.getCurrentHostInfo();
+          this.throwUnableToIdentifyConnection(host);
+        }
+        await this.pluginService.fillAliases(this.pluginService.getCurrentClient().targetClient!, this.monitoringHostInfo);
+      }
+    } catch (error: any) {
+      if (!(error instanceof AwsWrapperError)) {
+        logger.debug(Messages.get("HostMonitoringConnectionPlugin.errorIdentifyingConnection", error.message));
+      }
+      throw error;
+    }
     return this.monitoringHostInfo;
   }
 
