@@ -73,7 +73,7 @@
     "@opentelemetry/propagator-aws-xray": "^2.2.0",
     "@opentelemetry/sdk-metrics": "^2.7.1",
     "@opentelemetry/sdk-node": "^0.218.0",
-    "@types/jest": "^29.5.14",
+    "@types/jest": "^30.0.0",
     "@types/lodash": "^4.17.24",
     "@types/node": "^22.10.7",
     "@types/node-fetch": "^2.6.13",
